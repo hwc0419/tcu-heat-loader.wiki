@@ -1,144 +1,63 @@
-# Software Architecture
+# Stepped Heat Load Test — Architecture
 
-## Module Responsibilities
+This page documents how the stepped heat load test works end to end: settings, K↔watts conversion, pass conditions, and the steady-state timing model.
 
-### Core Modules
+## Settings (Settings → Post-Repair Test)
 
-**`tcu.py` — class `TCU`**
+All stepped test parameters are user-configurable in the Post-Repair Test tab — there is no separate "Response Test" tab; that was merged in to keep all test configuration in one place.
 
-RS232 communication with the Haake ASM TCU. All commands from the Haake manual pages 24–25. Handles connection, send/receive, and parsing of all response formats. Setpoint is range-clamped (17–27°C) in software before sending.
+| Setting | Key | Default | Notes |
+|---|---|---|---|
+| Temp setpoint | `temp_setpoint` | 22.0°C | Pass condition |
+| Temp tolerance | `temp_tolerance` | 0.5°C | ± around setpoint |
+| Flow setpoint | `flow_setpoint` | 50.0 L/min | Pass condition |
+| Flow tolerance | `flow_tolerance` | 0.5 L/min | ± around setpoint |
+| Start watts | `stepped_start_watts` | 0 W | First step target |
+| Stop watts | `stepped_max_watts` | 2000 W | Last step target (heater rated 2kW) |
+| Step size | `stepped_step_size_w` | 100 W | Increment per step |
+| Time per step | `stepped_step_duration_s` | 300 s | Dwell time before averaging |
+| RMSE threshold | `stepped_rmse_threshold_w` | 20.0 W | Linearity pass/fail bound |
 
-Key methods: `connect()`, `get_inlet_temp()`, `get_flow_rate()`, `get_setpoint()`, `get_heating_pct()`, `get_status_bytes()`, `start()`, `stop()`, `set_setpoint()`, `fill()`.
+Step count is always computed dynamically as `(stop − start) / step_size + 1` — there is no hardcoded step count anywhere in the UI. Changing any of the above in Settings immediately changes what `build_step_table()` produces on the next test run.
 
-**`heater.py` — class `Heater`**
+## Pass Conditions (checked every second, abort immediately on violation)
 
-Modbus RTU interface to the thyristor heater controller. Uses `minimalmodbus` with a threading lock for safe concurrent access. All register addresses are configurable via `settings_manager` (pending vendor confirmation of register map). Retries up to 3 times on Modbus failure.
+1. Inlet temp = setpoint ± tolerance
+2. Flow rate = setpoint ± tolerance
+3. BS status word = `0x400400` (normal TCU running state)
 
-Key methods: `connect()`, `set_watts()`, `read_actual_watts()`, `emergency_off()`.
+Any violation calls `_end_test('FAIL', reason)` and sets K=0 immediately. There is no grace period — the old `flow_fail_grace` / low-flow-counter mechanism was removed when the BS-word check was added, since BS already captures TCU fault states more precisely than a flow-only check.
 
-**`pzem004t.py` — class `PZEM004T`**
+At the end of the test, two additional pass/fail checks apply to the fitted result:
+- **Linearity**: RMSE of the net-cooling-vs-watts fit must be below the RMSE threshold.
+- **Capacity**: extrapolated net cooling % at the 28,604W design target must be < 100%.
 
-PZEM-004T v3.0 energy meter via GPIO UART (`/dev/ttyAMA0` on RPi). Reads voltage, current, and true active power in a single 5-register Modbus transaction. Registers use integer scaling (÷10, ÷1000) — NOT IEEE 754 floats. Handles phase-angle SCR load correctly.
+## K ↔ Watts Conversion
 
-Key method: `get_all()` — returns `(voltage, current, power)` tuple.
+`watts_to_k()` / `k_to_watts()` in `test_logic.py` use **piecewise-linear interpolation over the 71-point empirical sweep table** (K500–K4000, step K50). This was deliberately chosen over a 3-parameter phase-angle model after the model was found to have systematic bias up to −7.6W (~13% relative error) in the K500–800 range — exactly where the low-watt test steps land. Piecewise-linear is exact at every measured point and has much smaller error in that critical low range, even though its overall RMSE across the full curve is technically worse than the model's.
 
-**`daq_thread.py` — class `DAQThread`, dataclass `Sample`**
+If you ever see "no current" or wildly wrong output at a specific target wattage, check `watts_to_k(target)` against the table first — it's more likely a stale/incorrect K table than a hardware fault.
 
-The only thread that touches serial ports. Polls TCU and PZEM at a configurable interval (default 1Hz). Pushes `Sample` objects to:
-- `ui_queue` (maxsize=1) — GUI always gets the latest, never lags behind
-- `log_queue` (unbounded) — logger gets every sample, no drops
-- `IPCWriter` — web server gets latest for phone dashboard
+## Steady-State Timing
 
-Poll interval is live-adjustable via `set_interval()` without restarting the thread.
+The 5-minute (or whatever `stepped_step_duration_s` is set to) dwell window does **not** start when the test sends the new K value — it starts when the **PLC confirms receipt**. This matters because MEWTOCOL commands can require many retries under marginal signal conditions (see MEWTOCOL Debugging page), and counting dwell time during the retry period would mean averaging over a period where the heater was still at the *previous* step's output level.
 
-**`logger_thread.py` — class `LoggerThread`**
+Flow:
+1. `test_tab` emits `sig_set_k(k)`, sets `_k_pending = True`
+2. `main_window._cmd_set_k` calls `heater.set_k(k)` — may retry up to `PLC_MAX_RETRIES` times
+3. On success, `main_window` emits `test_tab.sig_k_confirmed(k)`
+4. `test_tab._on_k_confirmed` sets `_k_pending = False`, resets `_step_start = time.time()` and clears `_step_samples`
+5. The per-second tick (`_tick`) is paused entirely while `_k_pending` is `True` — no step-elapsed time accrues during retries
 
-Consumes `Sample` objects from `log_queue`, writes CSV rows. Completely decoupled from DAQ — slow SD card writes never block 1Hz sampling. Sessions opened with `start_session(serial, mode)`, closed with `end_session(result)`.
+## Logging
 
-CSV columns: Timestamp, Elapsed (min), Setpoint (C), Inlet Temp TCU (C), Flow (L/min), Voltage (V), Current (A), Power (W), Heating (%), Cooling (%), Alarms, Mode, Status.
-
-**`test_logic.py`**
-
-Stateless logic functions — no Qt imports, no hardware references. Contains:
-- `parse_alarms(b1, b2, b3)` — BS byte parsing per Haake manual page 33–34
-- `check_pass_fail(inlet_temp, flow, alarms, elapsed_min, low_flow_count)` — returns `(passed, msg, new_count)`. Flow fail has 5-sample grace period (`FLOW_FAIL_GRACE_SAMPLES = 5`).
-- `decode_status(...)` — human-readable BS decode for command log
-- `is_abnormal(...)` — True if TCU state requires heater auto-off
-
-**`ipc.py`**
-
-IPC abstraction factory. `IPCWriter()` and `IPCReader()` return the correct implementation for the current platform:
-- Windows → `_JSONWriter` / `_JSONReader` — atomic write to `.tcu_ipc.json`
-- Linux → `_SocketWriter` / `_SocketReader` — Unix domain socket `/tmp/tcu_ipc.sock`
-
-Unix socket is used on RPi to avoid SD card wear from continuous JSON file writes.
-
-**`settings_manager.py`**
-
-Singleton `settings` object. Loads from `settings.json` on startup, saves on any change. Supports `register_callback(fn)` for hot reload — GUI components register callbacks and update live when settings change. All user-configurable parameters live here.
-
-**`config.py`**
-
-Hard constants that are never user-configurable (protocol constants, hardware limits). Also re-exports live settings values by name for use in imports that need constants at module load time. Platform detection (`WINDOWS`, `LINUX`) lives here.
-
-**`translations.py`**
-
-`tr(key)` function returns the string for the current language (EN or ZH). All UI strings are keyed. Language switching hot-reloads all tabs via `retranslate()`.
-
-**`audit_logger.py`**
-
-Logs all operator actions (TCU commands, setting changes, emergency stops) with timestamp, source (Desktop/Web), username, action, and value. Written to a separate audit CSV in `logs/`.
-
----
-
-## GUI Modules
-
-**`gui/main_window.py` — class `MainWindow`**
-
-Top-level `QMainWindow`. Owns all hardware objects (`TCU`, `Heater`, `PZEM004T`), all threads (`DAQThread`, `LoggerThread`), and all tabs. The `_on_sample()` slot receives `Sample` objects from the DAQ thread (via Qt signal) and distributes to all tabs. Manages test state (`_test_active`, `_test_start_t`, `_low_flow_count`). Emergency stop button always visible, bottom-right corner.
-
-**`gui/monitor_tab.py`**
-
-Live TCU readings and dual-axis graph (temperature left, power right). Toggle between temp+power view and flow rate view. Popup dialog and export button. TCU control buttons (Start, Stop, Fill, Precond, Clear Alarm, Close Valve, Set Setpoint). Command log panel showing raw RS232 traffic.
-
-**`gui/test_tab.py`**
-
-180-min heat load pass/fail test. Graph gated on test active — no pre-test data leaks into the plot. All deques and curves cleared on test start. Dual-axis graph + flow rate toggle + popup + export. Two-column readings layout with heating/cooling %. Pass/fail driven by `check_pass_fail()` in `test_logic.py`.
-
-**`gui/heater_tab.py`**
-
-Heater control via Modbus setpoint slider (0–100%). Live 3-line graph (setpoint, actual, temperature). Modbus transaction log. Auto-off when TCU is abnormal.
-
-**`gui/response_test_tab.py`**
-
-Step response test. Configurable stages from start watts to end watts in fixed step sizes with dwell time per stage. Settling time detection using configurable window, tolerance, and sigma threshold. CSV and SVG export.
-
-**`gui/settings_tab.py`**
-
-5 sub-tabs: Serial (TCU port, PZEM port, heater port, baud rates), Post-repair test (duration, setpoint, tolerance, flow threshold), Heater (Modbus params, register addresses), Response test (step params, settling detection params), Display (theme, language, poll interval).
-
-**`gui/docs_tab.py`**
-
-Built-in documentation — 6 sub-tabs: TCU specs, RS232 commands, BS status bytes, test procedure, PZEM wiring, alarm guide. Renders from static content — no network access needed.
-
-**`gui/osk.py`**
-
-On-screen keyboard for RPi touchscreen. `OskLineEdit` triggers a full keyboard on focus. `OskSpinBox` and `OskDoubleSpinBox` trigger a numpad. Intercepts touch events to prevent the keyboard appearing behind the input.
-
-**`gui/graph_utils.py`**
-
-Shared helpers: `make_graph_panel()` creates a labelled plot widget with header row. `export_graph()` saves the current graph as PNG or SVG to `reports/`.
-
-**`gui/styles.py`**
-
-Light and dark themes. `get_app_style(scale, theme)` returns the full Qt stylesheet. Dynamic font and widget size scaling based on screen resolution.
-
----
-
-## Data Flow
-
+A CSV row is written **every second**, regardless of `_k_pending` state, with columns:
 ```
-TCU RS232 ──┐
-PZEM Modbus ┼──► DAQThread._read() ──► Sample ──► ui_queue ──► MainWindow._on_sample()
-Heater MB ──┘                                  └──► log_queue ──► LoggerThread
-                                               └──► IPCWriter ──► web_server.py ──► phone
+timestamp, step, target_watts, k_constant, inlet_temp, flow_rate, cooling_pct, step_elapsed_s, k_pending
 ```
 
----
+The `k_pending` column lets you distinguish, in post-processing, which rows fall inside the retry-confirmation window versus the steady-state window. Only rows with `k_pending=0` are included in `compute_step_avg()` for the per-step average used in the linearity fit.
 
-## Adding a New Setting
+## Net Cooling Signal
 
-1. Add default to `settings_manager.py` defaults dict
-2. Add constant reference in `config.py` if needed at import time
-3. Add UI widget in appropriate `settings_tab.py` sub-tab
-4. Call `settings.get('key')` at the point of use — never cache the value
-
----
-
-## Adding a New RS232 Command
-
-1. Add method to `tcu.py` following existing pattern (send, parse, return typed value or None)
-2. Call from `daq_thread.py` `_read()` if it should be polled every sample
-3. Add field to `Sample` dataclass in `daq_thread.py`
-4. Add to `_sample_to_dict()` for IPC/web server
-5. Add CSV column in `logger_thread.py` HEADERS and `_write()` row
+The raw cooling % signal includes the TCU's baseline load (pump motor heat, etc.) even at K=0. `fit_and_extrapolate()` subtracts the K=0 step's cooling % from every other step before fitting, and excludes the K=0 step itself from the fit (net cooling is 0 by definition there). The returned dict includes `baseline_pct` so the raw offset is visible if needed. All extrapolation and pass/fail logic operates on **net** cooling, not raw.
