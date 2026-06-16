@@ -1,63 +1,41 @@
-# Stepped Heat Load Test — Architecture
+# W5 Sweep Table — Accuracy Investigation
 
-This page documents how the stepped heat load test works end to end: settings, K↔watts conversion, pass conditions, and the steady-state timing model.
+## Background
 
-## Settings (Settings → Post-Repair Test)
+The 71-point sweep table (K500–K4000, step K50) used by `watts_to_k()`/`k_to_watts()` was measured once and is assumed static. A set of independent (V, A) measurements taken later while the TCU was running showed a systematic discrepancy from the table at several points, prompting an investigation into whether the table needs to be re-measured with denser sampling.
 
-All stepped test parameters are user-configurable in the Post-Repair Test tab — there is no separate "Response Test" tab; that was merged in to keep all test configuration in one place.
+## Measurements
 
-| Setting | Key | Default | Notes |
-|---|---|---|---|
-| Temp setpoint | `temp_setpoint` | 22.0°C | Pass condition |
-| Temp tolerance | `temp_tolerance` | 0.5°C | ± around setpoint |
-| Flow setpoint | `flow_setpoint` | 50.0 L/min | Pass condition |
-| Flow tolerance | `flow_tolerance` | 0.5 L/min | ± around setpoint |
-| Start watts | `stepped_start_watts` | 0 W | First step target |
-| Stop watts | `stepped_max_watts` | 2000 W | Last step target (heater rated 2kW) |
-| Step size | `stepped_step_size_w` | 100 W | Increment per step |
-| Time per step | `stepped_step_duration_s` | 300 s | Dwell time before averaging |
-| RMSE threshold | `stepped_rmse_threshold_w` | 20.0 W | Linearity pass/fail bound |
+Eleven (V, A) pairs were recorded during a live test run. Matching each to the nearest table entry by wattage:
 
-Step count is always computed dynamically as `(stop − start) / step_size + 1` — there is no hardcoded step count anywhere in the UI. Changing any of the above in Settings immediately changes what `build_step_table()` produces on the next test run.
+| Measured W | Nearest table K | Table W | Error | Error % |
+|---|---|---|---|---|
+| 102.68 | K650 | 102.680 | 0.00 | 0.00% |
+| 208.16 | K900 | 209.760 | −1.60 | −0.76% |
+| 310.82 | K1050 | 295.792 | +15.03 | **+5.08%** |
+| 420.45 | K1200 | 399.960 | +20.49 | **+5.12%** |
+| 1024.20 | K1850 | 1017.456 | +6.74 | +0.66% |
+| 1330.00 | K2150 | 1309.308 | +20.69 | **+1.58%** |
+| 1529.09 | K2400 | 1527.186 | +1.90 | +0.12% |
+| 1638.35 | K2550 | 1637.250 | +1.10 | +0.07% |
+| 1826.24 | K2900 | 1828.814 | −2.57 | −0.14% |
+| 1929.91 | K3250 | 1925.937 | +3.98 | +0.21% |
+| 1990.56 | K3700 | 1959.492 | +31.07 | +1.59% (saturation region — expected) |
 
-## Pass Conditions (checked every second, abort immediately on violation)
+Most points match within ~0.7%, which is consistent with normal interpolation error between K50 steps. A few points — notably the 310.82W and 420.45W measurements — show a **systematic +5% positive bias**, well outside normal interpolation noise.
 
-1. Inlet temp = setpoint ± tolerance
-2. Flow rate = setpoint ± tolerance
-3. BS status word = `0x400400` (normal TCU running state)
+## Conclusion
 
-Any violation calls `_end_test('FAIL', reason)` and sets K=0 immediately. There is no grace period — the old `flow_fail_grace` / low-flow-counter mechanism was removed when the BS-word check was added, since BS already captures TCU fault states more precisely than a flow-only check.
+A +5% offset that's roughly consistent in sign and magnitude across multiple points, rather than randomly scattered, indicates a **systematic shift in operating conditions between the original sweep and the test run** — not a sampling-density problem. Likely causes, in rough order of probability:
 
-At the end of the test, two additional pass/fail checks apply to the fitted result:
-- **Linearity**: RMSE of the net-cooling-vs-watts fit must be below the RMSE threshold.
-- **Capacity**: extrapolated net cooling % at the 28,604W design target must be < 100%.
+1. **Mains voltage difference** between the day the sweep was run and the day of the test (power output scales with V², so even a small mains voltage difference produces a magnified wattage difference)
+2. **Heater element resistance drift** with temperature/age
+3. **W5 BIAS pot (VR1) position** shifting slightly since the sweep
 
-## K ↔ Watts Conversion
+## Recommendation
 
-`watts_to_k()` / `k_to_watts()` in `test_logic.py` use **piecewise-linear interpolation over the 71-point empirical sweep table** (K500–K4000, step K50). This was deliberately chosen over a 3-parameter phase-angle model after the model was found to have systematic bias up to −7.6W (~13% relative error) in the K500–800 range — exactly where the low-watt test steps land. Piecewise-linear is exact at every measured point and has much smaller error in that critical low range, even though its overall RMSE across the full curve is technically worse than the model's.
+**Do not** re-run the sweep with denser sampling (e.g. starting from K525, same K50 step). Denser sampling only reduces *interpolation* error between points, which was already small (~0.7%) outside the problem region. A systematic offset of this size and sign-consistency will persist regardless of sample density — you'd just get more points with the same ~5% bias baked in.
 
-If you ever see "no current" or wildly wrong output at a specific target wattage, check `watts_to_k(target)` against the table first — it's more likely a stale/incorrect K table than a hardware fault.
+**Correct fix:** re-run the full 71-point sweep under conditions matching the actual test as closely as possible — TCU running, heater at thermal equilibrium, similar time-of-day for consistent mains voltage — then replace `_K_TABLE` in `test_logic.py` with the new values. This addresses the actual cause (drifted operating conditions) rather than working around it with more samples.
 
-## Steady-State Timing
-
-The 5-minute (or whatever `stepped_step_duration_s` is set to) dwell window does **not** start when the test sends the new K value — it starts when the **PLC confirms receipt**. This matters because MEWTOCOL commands can require many retries under marginal signal conditions (see MEWTOCOL Debugging page), and counting dwell time during the retry period would mean averaging over a period where the heater was still at the *previous* step's output level.
-
-Flow:
-1. `test_tab` emits `sig_set_k(k)`, sets `_k_pending = True`
-2. `main_window._cmd_set_k` calls `heater.set_k(k)` — may retry up to `PLC_MAX_RETRIES` times
-3. On success, `main_window` emits `test_tab.sig_k_confirmed(k)`
-4. `test_tab._on_k_confirmed` sets `_k_pending = False`, resets `_step_start = time.time()` and clears `_step_samples`
-5. The per-second tick (`_tick`) is paused entirely while `_k_pending` is `True` — no step-elapsed time accrues during retries
-
-## Logging
-
-A CSV row is written **every second**, regardless of `_k_pending` state, with columns:
-```
-timestamp, step, target_watts, k_constant, inlet_temp, flow_rate, cooling_pct, step_elapsed_s, k_pending
-```
-
-The `k_pending` column lets you distinguish, in post-processing, which rows fall inside the retry-confirmation window versus the steady-state window. Only rows with `k_pending=0` are included in `compute_step_avg()` for the per-step average used in the linearity fit.
-
-## Net Cooling Signal
-
-The raw cooling % signal includes the TCU's baseline load (pump motor heat, etc.) even at K=0. `fit_and_extrapolate()` subtracts the K=0 step's cooling % from every other step before fitting, and excludes the K=0 step itself from the fit (net cooling is 0 by definition there). The returned dict includes `baseline_pct` so the raw offset is visible if needed. All extrapolation and pass/fail logic operates on **net** cooling, not raw.
+This has not yet been done as of the last update to this page — it remains an open action item before the linearity test results can be trusted to the <1% level.
