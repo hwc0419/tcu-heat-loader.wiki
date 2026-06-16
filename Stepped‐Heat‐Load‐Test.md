@@ -40,7 +40,7 @@ If you ever see "no current" or wildly wrong output at a specific target wattage
 
 ## Steady-State Timing
 
-The 5-minute (or whatever `stepped_step_duration_s` is set to) dwell window does **not** start when the test sends the new K value — it starts when the **PLC confirms receipt**. This matters because MEWTOCOL commands can require many retries under marginal signal conditions (see MEWTOCOL Debugging page), and counting dwell time during the retry period would mean averaging over a period where the heater was still at the *previous* step's output level.
+The 5-minute (or whatever `stepped_step_duration_s` is set to) dwell window does **not** start when the test sends the new K value — it starts when the **PLC confirms receipt**. This matters because MEWTOCOL commands can require many retries under marginal signal conditions (see [MEWTOCOL Debugging](MEWTOCOL‐Debugging)), and counting dwell time during the retry period would mean averaging over a period where the heater was still at the *previous* step's output level.
 
 Flow:
 1. `test_tab` emits `sig_set_k(k)`, sets `_k_pending = True`
