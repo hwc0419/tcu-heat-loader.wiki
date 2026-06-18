@@ -139,7 +139,7 @@ All registers are integer-scaled — NOT IEEE 754 floats.
 
 The original fixed three-stage scheme (500W/1000W/2000W via WY4 0–5V) has been replaced by continuous K-based control: the RPi writes any K value 0–4000 to PLC DT100 over MEWTOCOL, which the PLC program passes through to the FP0-A21 analogue output module as 0–20mA, driving the W5's 4–20mA control input.
 
-K↔watts is not linear — see [Stepped Heat Load Test](Stepped‐Heat‐Load‐Test) for the 71-point empirical sweep table and why piecewise-linear interpolation is used instead of a closed-form model. Roughly, K500 ≈ 58W (W5 minimum firing threshold) up to K3700+ ≈ 1959W (saturation, the W5/heater combination's practical maximum regardless of further K increase).
+K↔watts is not linear — see [K↔Watts Conversion](K-Watts-Conversion) for the 71-point empirical sweep table and why piecewise-linear interpolation is used instead of a closed-form model. Roughly, K500 ≈ 58W (W5 minimum firing threshold) up to K3700+ ≈ 1959W (saturation, the W5/heater combination's practical maximum regardless of further K increase).
 
 VR3 (Max) trim pot set to ~70% of rated capacity — thermal derating for enclosed panel installation per W5 installation guidelines. VR1 (BIAS) calibrated to allow the full K500–4000 range to fire correctly.
 
