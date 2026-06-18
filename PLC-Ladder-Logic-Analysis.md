@@ -1,7 +1,7 @@
 # PLC Ladder Logic Analysis
 
 > **⚠️ RETIRED PROGRAM — kept for historical reference only.**
-> The 1325-step program analysed below cannot be recompiled or flashed back to hardware: FPWIN Pro 7 strips the compiler-reserved registers R104/R105/R106 (the HMI stage-select relays) on recompile, reducing it to 1294 steps, and the DT1658/DT1659 references at steps 202–212 cause a runtime error 40 (I/O verify / operation error) when the program is actually run. The program currently on the PLC is `simplified_st_v3.st`, which replaces the entire fixed three-stage scheme described here with continuous MEWTOCOL-driven K control — see [MEWTOCOL Debugging](MEWTOCOL‐Debugging) and [Stepped Heat Load Test](Stepped‐Heat‐Load‐Test).
+> The 1325-step program analysed below cannot be recompiled or flashed back to hardware: FPWIN Pro 7 strips the compiler-reserved registers R104/R105/R106 (the HMI stage-select relays) on recompile, reducing it to 1294 steps, and the DT1658/DT1659 references at steps 202–212 cause a runtime error 40 (I/O verify / operation error) when the program is actually run. The program currently on the PLC is `simplified_st_v3.st`, which replaces the entire fixed three-stage scheme described here with continuous MEWTOCOL-driven K control — see [MEWTOCOL Debugging](MEWTOCOL‐Debugging) and [K↔Watts Conversion](K-Watts-Conversion).
 >
 > The analysis below remains accurate as a description of how the original jig's standalone three-stage logic worked, which is useful context if the GT02 HMI or the original soft-start ramp behaviour ever needs to be referenced.
 
