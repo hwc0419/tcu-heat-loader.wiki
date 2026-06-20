@@ -1,11 +1,8 @@
 # System Overview
-
-<img width="960" height="720" alt="System_Overview" src="https://github.com/user-attachments/assets/f082b309-741d-4016-b565-228bd8e0c11d" />
-
 This page explains what changed in the system architecture this session, what the current setup actually is, and why the original 2kW heater circuit is still worth documenting even though the AMAT0 Stress Test no longer uses it directly.
 
 ## What changed from the original diagram
-
+<img width="960" height="720" alt="System_Overview" src="https://github.com/user-attachments/assets/f082b309-741d-4016-b565-228bd8e0c11d" />
 Two changes were made to the architecture diagram above, relative to the version that predates the AMAT0 pivot:
 
 **A new `:AMAT0` block was added, separate from the existing `:Heater` block.** These are two distinct pieces of hardware, not a relabeling of one into the other. The original `:Heater` block — the 2kW resistive heater driven by the `:Power Regulator` (W5SP/W5SZ), fed by NFB/MC, and controlled via the PLC's DC I/O current loop — is still physically present and wired exactly as before. AMAT0 is a separate pre-heated tank, heated externally by its own dedicated 2kW heater before each test run, then disconnected from that heater and connected to the TCU's water circuit for the burst-and-decay test itself. AMAT0 is not part of the W5/NFB/MC control chain at all — see [AMAT0 Test](AMAT0‐Test) for the full procedure.
