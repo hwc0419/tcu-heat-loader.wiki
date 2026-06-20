@@ -1,6 +1,6 @@
 # K ↔ Watts Conversion
 
-This page documents how the app converts between a target heater power (watts) and the PLC's K constant — the one piece of the old Stepped Heat Load Test page that's still load-bearing today, since both the AMAT0 Stress Test and the 2kW Sequence Test depend on it.
+This page documents how the app converts between a target heater power (watts) and the PLC's K constant — the one piece of the old Stepped Heat Load Test page that's still load-bearing today, since both the AMAT0 Test and the 2kW Sequence Test depend on it.
 
 ## Implementation
 
@@ -15,4 +15,4 @@ If you ever see "no current" or wildly wrong output at a specific target wattage
 - **2kW Sequence Test** (`gui/sequence_test_tab.py`): converts each user-defined stage's watts directly to K via `watts_to_k()`, sent as a single instant jump (no ramping) through `main_window._cmd_set_k`.
 - **`gui/heater_tab.py`**: manual watts entry on the Heater tab goes through the same conversion via `heater.set_watts()`.
 
-The AMAT0 Stress Test does not use this conversion at all — its heat source is a separate 2kW heater used to pre-heat the AMAT0 tank externally, not the TCU's own W5/PLC-controlled heater.
+The AMAT0 Test does not use this conversion at all — its heat source is a separate 2kW heater used to pre-heat the AMAT0 tank externally, not the TCU's own W5/PLC-controlled heater.
