@@ -42,4 +42,3 @@ For reference, the broader list of work still remaining on this project beyond t
 - TCU↔PLC serial link has a high failure rate — the MEWTOCOL signal integrity issue is diagnosed (see [MEWTOCOL Debugging](MEWTOCOL‐Debugging)) but the planned fix (a self-powered USB-RS232 adapter in place of the current setup) hasn't been installed yet.
 - The 15.6" touchscreen still needs to be mounted on the control panel.
 - An inline PT100 temperature sensor near the TCU inlet pipe still needs to be installed.
-
