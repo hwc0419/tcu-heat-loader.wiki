@@ -1,6 +1,6 @@
 # System Overview
 
-![System architecture diagram](system_architecture.png)
+<img width="960" height="720" alt="System_Overview" src="https://github.com/user-attachments/assets/f082b309-741d-4016-b565-228bd8e0c11d" />
 
 This page explains what changed in the system architecture this session, what the current setup actually is, and why the original 2kW heater circuit is still worth documenting even though the AMAT0 Stress Test no longer uses it directly.
 
