@@ -2,13 +2,13 @@
 
 Replaces the old fixed-step linearity/capacity test. The TCU's own 2kW heater can switch instantly between any two watt values via the W5/PLC (no ramping needed, confirmed by direct hardware test) — so rather than a fixed 0→2000W staircase, the operator defines an arbitrary sequence of loads, and each stage's settle time is checked against a growing reference dataset binned by watts.
 
-This test uses the TCU's own water loop and heater throughout — it does not involve the AMAT0 tank at all. See [AMAT0 Stress Test](AMAT0-Stress-Test) for that test.
+This test uses the TCU's own water loop and heater throughout — it does not involve the AMAT0 tank at all. See [AMAT0 Test](AMAT0-Test) for that test.
 
 ## Procedure
 
 1. Operator enters a sequence of watt values, e.g. `1000,1234,2000,1000` (comma-separated, 1–`seq_test_max_stages` values, each 0–2000W) — or generates one randomly (see below).
 2. TCU starts at K=0 (heater off). The app waits for an initial settle: temp continuously within tolerance for `seq_test_settle_duration_s` (default 300s), using the same shared settle-point logic as the AMAT0 test (`settle_detection.find_settle_point`).
-3. For each value in the sequence, in order: the heater switches instantly to that load via `watts_to_k()` (see [K↔Watts Conversion](K-Watts-Conversion)) → wait for settle again → record `(commanded_watts, settle_duration_seconds)`.
+3. For each value in the sequence, in order: the heater switches instantly to that load via `watts_to_k()` (see [K↔Watts Conversion](K‐Watts‐Conversion)) → wait for settle again → record `(commanded_watts, settle_duration_seconds)`.
 4. After the last user-defined stage, an automatic trailing **0W stage** is always appended, with its own settle-wait — this is not optional and not shown in the sequence the operator types in.
 5. Each completed stage's settle duration is evaluated against the dataset (see below) immediately after that stage finishes, against the dataset's state *before* this stage's data was added.
 
