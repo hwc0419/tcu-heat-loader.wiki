@@ -88,6 +88,8 @@ Normal healthy running state: `BS = 0x400400`
 
 ## PZEM-004T Energy Meter
 
+**Currently non-functional** — the CT resistor overheated during a previous installation, and the unit needs replacement. See [Home](Home) for project status. The wiring/protocol details below describe the intended setup.
+
 | Parameter | Value |
 |-----------|-------|
 | Model | Peacefair PZEM-004T v3.0 |
@@ -139,7 +141,7 @@ All registers are integer-scaled — NOT IEEE 754 floats.
 
 The original fixed three-stage scheme (500W/1000W/2000W via WY4 0–5V) has been replaced by continuous K-based control: the RPi writes any K value 0–4000 to PLC DT100 over MEWTOCOL, which the PLC program passes through to the FP0-A21 analogue output module as 0–20mA, driving the W5's 4–20mA control input.
 
-K↔watts is not linear — see [K↔Watts Conversion](K-Watts-Conversion) for the 71-point empirical sweep table and why piecewise-linear interpolation is used instead of a closed-form model. Roughly, K500 ≈ 58W (W5 minimum firing threshold) up to K3700+ ≈ 1959W (saturation, the W5/heater combination's practical maximum regardless of further K increase).
+K↔watts is not linear — see [K↔Watts Conversion](K‐Watts‐Conversion) for the 71-point empirical sweep table and why piecewise-linear interpolation is used instead of a closed-form model. Roughly, K500 ≈ 58W (W5 minimum firing threshold) up to K3700+ ≈ 1959W (saturation, the W5/heater combination's practical maximum regardless of further K increase).
 
 VR3 (Max) trim pot set to ~70% of rated capacity — thermal derating for enclosed panel installation per W5 installation guidelines. VR1 (BIAS) calibrated to allow the full K500–4000 range to fire correctly.
 
@@ -183,13 +185,23 @@ Programming: FPWIN Pro 7, AFC8503 cable, COM6, 9600 baud, 8O1.
 
 | Pin | GPIO | Function |
 |-----|------|----------|
+| 1 | 3.3V | RTC power |
 | 2 | 5V | PZEM-004T power |
+| 3 | GPIO2 (I2C SDA) | RTC data |
+| 5 | GPIO3 (I2C SCL) | RTC clock |
 | 6 | GND | PZEM-004T GND |
 | 8 | GPIO14 TX | PZEM-004T RX |
+| 9 | GND | RTC GND |
 | 10 | GPIO15 RX | PZEM-004T TX |
-| USB | — | FTDI RS232 → TCU |
+| USB | — | FTDI DT5011 RS232 → TCU Controller |
+| USB | — | Touchscreen touch input |
+
+RTC is a standard I2C module, keeping correct time across power cycles on a headless RPi with no internet/NTP access. **Not currently read by the app** — `daq_thread.py`'s `Sample.timestamp` comes from the RPi's own system clock (`time.time()`), not this module. Wired and available for future use.
+
+**cp2102 (RS485-to-USB):** present on the board, but currently **disconnected**. It was wired to the Power Meter for an RS485 link that's no longer in use — the PZEM's CT resistor overheated during a previous installation attempt, and that link was never reconnected afterward. The PZEM connects via direct GPIO UART instead (see above), which is unrelated to and unaffected by the cp2102's status.
 
 Future hardware (pending):
 - GPIO8 (CE0): MAX31865 PT100 (water outlet temp)
 - GPIO7 (CE1): MAX31855 thermocouple (element surface temp)
 - GPIO4/5/6: MAX485 RS485 (heater Modbus)
+
