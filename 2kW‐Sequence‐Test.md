@@ -2,7 +2,7 @@
 
 Replaces the old fixed-step linearity/capacity test. The TCU's own 2kW heater can switch instantly between any two watt values via the W5/PLC (no ramping needed, confirmed by direct hardware test) — so rather than a fixed 0→2000W staircase, the operator defines an arbitrary sequence of loads, and each stage's settle time is checked against a growing reference dataset binned by watts.
 
-This test uses the TCU's own water loop and heater throughout — it does not involve the AMAT0 tank at all. See [AMAT0 Test](AMAT0-Test) for that test.
+This test uses the TCU's own water loop and heater throughout — it does not involve the AMAT0 tank at all. See [AMAT0 Test](AMAT0‐Test) for that test.
 
 ## Procedure
 
