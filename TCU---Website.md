@@ -1,5 +1,7 @@
 # TCU++ Website
 
+<img width="1920" height="1080" alt="20260622_14h37m47s_grim" src="https://github.com/user-attachments/assets/7c7868a2-e957-40d5-9969-6e3d1928fe6c" />
+
 The TCU++ web dashboard is a browser-based interface that mirrors the desktop app's monitoring and control capabilities over the workshop WiFi network. It runs as a Flask server (`web_server.py`) on the Raspberry Pi alongside the main desktop app, and is accessible from any phone, tablet, or laptop on the same network — no installation required.
 
 ---
