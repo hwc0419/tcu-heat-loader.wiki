@@ -1,6 +1,7 @@
 # W5 Sweep Table — Accuracy Investigation
 
 ## Background
+The W5 is a power regulator implemented using triacs, hence the power regulation is non-linear with the input signal current. Unfortunately, it is impossible to find the documentation online which maps the signal current to the output power, hence it was necessary to design a methodology to map the relationship between the PLC output current (controlled by setting a constant from 0 to 4000) and the output power to control the heater
 
 The 71-point sweep table (K500–K4000, step K50) used by `watts_to_k()`/`k_to_watts()` was measured once and is assumed static. A set of independent (V, A) measurements taken later while the TCU was running showed a systematic discrepancy from the table at several points, prompting an investigation into whether the table needs to be re-measured with denser sampling.
 
