@@ -2,8 +2,6 @@
 # W5 Sweep Table — Accuracy Investigation
 
 ## Background
-
-<img width="1920" height="1080" alt="20260611_09h26m27s_grim" src="https://github.com/user-attachments/assets/a24a9a28-f1b8-4bcf-8876-0d552889a5c1" />
 <img width="461" height="226" alt="terminal block mappings" src="https://github.com/user-attachments/assets/a380b487-f306-49fa-bdcb-0b92054e6d44" />
 <img width="86" height="255" alt="triac in circuit" src="https://github.com/user-attachments/assets/0269b4fb-ae7c-42a0-aeed-697521d738fd" />
 <img width="652" height="194" alt="triac power regulation" src="https://github.com/user-attachments/assets/0fc1e141-91a6-4a6a-934b-4bcbe95895cc" />
