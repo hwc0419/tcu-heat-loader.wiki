@@ -1,10 +1,9 @@
 
 # W5 Sweep Table — Accuracy Investigation
-
-## Background
 <img width="461" height="226" alt="terminal block mappings" src="https://github.com/user-attachments/assets/a380b487-f306-49fa-bdcb-0b92054e6d44" />
 <img width="86" height="255" alt="triac in circuit" src="https://github.com/user-attachments/assets/0269b4fb-ae7c-42a0-aeed-697521d738fd" />
 <img width="652" height="194" alt="triac power regulation" src="https://github.com/user-attachments/assets/0fc1e141-91a6-4a6a-934b-4bcbe95895cc" />
+## Background
 
 The W5 is a power regulator implemented using triacs, hence the power regulation is non-linear with the input signal current. Unfortunately, it is impossible to find the documentation online which maps the signal current to the output power, hence it was necessary to design a methodology to map the relationship between the PLC output current (controlled by setting a constant from 0 to 4000) and the output power to control the heater
 
