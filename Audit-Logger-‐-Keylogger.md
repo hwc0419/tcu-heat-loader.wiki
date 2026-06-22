@@ -1,4 +1,4 @@
-# Audit Logger / Keylogger
+# Audit Logger - Keylogger
 
 The audit logger (`audit_logger.py`) records every safety-critical button press and control command issued in the TCU++ app — from both the desktop touchscreen and the web dashboard. The log is the authoritative record of who did what and when during a test session.
 
