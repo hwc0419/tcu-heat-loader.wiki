@@ -1,19 +1,43 @@
 # AMAT0 Test
 
+## Test Procedure
+
+This test validates that a repaired Haake ASM TCU can support the Photo Tool heat load by measuring the temperature and flow rate over time for the TCU under test and referencing it against a dataset of known-good TCUs. The test passes if the TCU's temp/flow rate profile matches the reference dataset and the transient response time is statistically similar.
+
+### Before Testing
+
+1. On the M4422-22 415V mains switch, turn both PCW valves open and the TCU switch on.
+2. Ensure all water pipes are connected and the water circuit is closed:
+   **AMAT out → 2kW heater in → 2kW heater out → TCU in → TCU out → AMAT in**
+3. Point the Fluke62 Max IR gun at the AMAT0 heater tank — ensure the IR gun is on at all times.
+4. Set the AMAT0 setpoint temp to 80°C, wait for the IR gun to show 45°C (takes ~20 minutes).
+
+### During Testing
+
+1. On the touchscreen, go to **TCU++ app → AMAT0 Transient Test**, enter the TCU Serial No. then press **Start**.
+2. While the test is running, watch both the temp and flow rate graphs. The shape of both graphs should match the reference. Reference graphs are at:
+   ```
+   /home/hwc0419/projects/tcu-heat-loader/tcu_app/pictures/
+   ```
+3. The test will end automatically and conclude Pass or Fail.
+
+### After Testing
+
+1. Export the temp and flow rate graphs — choose a folder to save them to (default: `/home/hwc0419/projects/tcu-heat-loader/tcu_app/`).
+2. Shutdown the RPi, turn off the power supply to the display and RPi, remove the SD card.
+3. Bring the SD card to Office Level 2, find the RPi there and insert the SD card.
+4. Turn on the RPi, connect phone hotspot to the RPi, open the web browser and log in to your Cloud Drive (OneDrive or Google Drive).
+5. Upload the graphs and raw data file from the RPi to your Cloud Drive.
+
+---
+
+## Background
+
 Supervisor-directed replacement for the old stepped heat load test, renamed from "AMAT0 Stress Test" to "AMAT0 Test" alongside a substantial methodology redesign. Since sustained heat load on the TCU can no longer be guaranteed in the test rig, this test instead applies a single hot-water **burst** from a pre-heated AMAT0 tank and checks that the resulting temp/flow decay falls within the range observed across a growing set of known-good reference runs.
 
 This explicitly does **not** validate the original 22±0.5°C @ 50±1 L/min sustained-load design target. That's a deliberate scope reduction, not an oversight.
 
 In-app, this is now two sub-tabs: **Main** (the gated, scored pass/fail test) and **Reference** (builds and manages the comparison dataset).
-
-## Procedure
-
-1. AMAT0 tank pre-heated to roughly 45°C **surface** temperature on a separate, dedicated 2kW heater.
-2. Heater disconnected, AMAT0 connected to the TCU's water circuit.
-3. On the **Main** sub-tab: operator enters the TCU serial number, then presses **Start**. This sends the TCU start command and begins per-second logging.
-4. The test runs for exactly `stress_test_duration_s` (operator-configurable in Settings, default 1800s) and then auto-stops — this is a **fixed duration**, not adaptive. The operator can also press **Stop** to abort early at any time; an aborted run is not scored or saved.
-5. Every second: temp and flow are recorded, along with the three transient markers (see below).
-6. At the end of a completed run, it's automatically evaluated against the pass-only reference dataset and filed into `pass/` or `fail/` based on the result — no manual confirmation step.
 
 ## Transient Detection (`settle_detection.find_settle_point`)
 
